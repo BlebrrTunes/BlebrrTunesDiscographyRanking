@@ -23,6 +23,8 @@ h2{margin:0 0 12px;font-size:21px}.muted{color:var(--muted)}label{display:block;
 <div class="panel"><div class="row"><div style="flex:1"><h2 id="welcome">Your ranking</h2><p class="muted">Add songs from the discography, then arrange your top 20 from favorite to least favorite.</p></div><span class="pill" id="count">0 / 20</span><button class="secondary" id="logoutBtn">Sign out</button></div></div>
 <div class="panel"><h2>Your top 20</h2><ol id="ranking" class="ranked"></ol><div class="toolbar"><button id="saveBtn">Save ranking</button><button class="secondary" id="clearBtn">Clear ranking</button></div><p id="saveStatus" class="muted small" role="status"></p></div>
 <div class="panel"><h2>Discography</h2><p class="muted small">Choose up to 20 songs. A track can only appear once in your ranking.</p><div id="albums" class="albums"></div></div>
+
+<div class="panel hidden" id="adminPanel"><h2>Admin dashboard</h2><p class="muted">Only the admin account can see this section.</p><div class="toolbar"><button id="refreshAdminBtn" class="secondary">Refresh data</button></div><p id="adminStatus" class="muted small" role="status"></p><h3>Individual rankings</h3><label for="personSelect">Choose a person</label><select id="personSelect" style="width:100%;background:#0f1118;color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px"><option value="">Select a person</option></select><ol id="personRanking" class="ranked"></ol><h3 style="margin-top:24px">Overall song averages</h3><p class="muted small">Unranked songs count as 21. Lower average is better. Only submitted rankings are included.</p><ol id="averages" class="ranked"></ol></div>
 <div class="panel"><h2>Results</h2><p class="muted">Overall results will appear here after the admin releases them. The release-code check will be connected to the secure backend during setup.</p><p class="small muted">Results are not exposed by this starter version.</p></div>
 </section>
 </main>
@@ -60,13 +62,52 @@ $('loginBtn').onclick=async()=>{if(!configured){message('Setup needed: add your 
  if(!username||!password){message('Enter your username and password.');return}
  const {data,error}=await supabase.auth.signInWithPassword({email:username+'@blebrrtunes.invalid',password});
  if(error){message('Sign-in failed. Check your details or ask the admin.');return}
- user=data.user;$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('welcome').textContent='Your ranking';await loadRanking();
+ user=data.user;$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('welcome').textContent='Your ranking';await loadRanking();if(user.app_metadata?.role==='admin'){$('adminPanel').classList.remove('hidden');await loadAdminData()}
 };
 $('saveBtn').onclick=async()=>{if(!user)return;const {error:delError}=await supabase.from('rankings').delete().eq('user_id',user.id);if(delError){$('saveStatus').textContent='Save failed: '+delError.message;return}
  const rows=ranking.map((song,i)=>({user_id:user.id,song_title:song,rank:i+1}));
  const {error}=await supabase.from('rankings').insert(rows);$('saveStatus').textContent=error?'Save failed: '+error.message:'Saved successfully.'};
 $('clearBtn').onclick=()=>{ranking=[];render();$('saveStatus').textContent='Cleared locally. Save to update your account.'};
-$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();user=null;ranking=[];$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');render()};
+$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();user=null;ranking=[];$('adminPanel').classList.add('hidden');$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');render()};
+
+let adminProfiles=[];
+async function loadAdminData(){
+ $('adminStatus').textContent='Loading admin data...';
+ const [p,r]=await Promise.all([
+  supabase.from('profiles').select('user_id,username').order('username'),
+  supabase.from('rankings').select('user_id,song_title,rank')
+ ]);
+ if(p.error||r.error){$('adminStatus').textContent='Could not load admin data: '+(p.error?.message||r.error?.message);return}
+ adminProfiles=p.data||[];
+ const sel=$('personSelect'),previous=sel.value;
+ sel.innerHTML='<option value="">Select a person</option>';
+ adminProfiles.forEach(x=>{const o=document.createElement('option');o.value=x.user_id;o.textContent=x.username;sel.append(o)});
+ if(adminProfiles.some(x=>x.user_id===previous))sel.value=previous;
+ renderPersonRanking(r.data||[]);
+ renderAverages(r.data||[]);
+ $('adminStatus').textContent='Loaded '+adminProfiles.length+' accounts and '+(r.data||[]).length+' ranked songs.';
+}
+let adminRows=[];
+function renderPersonRanking(rows){
+ adminRows=rows;
+ const id=$('personSelect').value, list=$('personRanking');list.innerHTML='';
+ if(!id){list.innerHTML='<li>Select a person to view their ranking.</li>';return}
+ const person=adminProfiles.find(x=>x.user_id===id);
+ const mine=rows.filter(x=>x.user_id===id).sort((a,b)=>a.rank-b.rank);
+ if(!mine.length){list.innerHTML='<li>No saved ranking yet.</li>';return}
+ mine.forEach(x=>{const li=document.createElement('li');li.textContent=x.rank+'. '+x.song_title;list.append(li)});
+}
+function renderAverages(rows){
+ const list=$('averages');list.innerHTML='';
+ if(!rows.length){list.innerHTML='<li>No submissions yet.</li>';return}
+ const submitted=[...new Set(rows.map(x=>x.user_id))];
+ const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=rows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
+ scores.sort((a,b)=>a.avg-b.avg||a.song.localeCompare(b.song));
+ scores.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+x.avg.toFixed(2)+'</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;list.append(li)});
+}
+$('personSelect').onchange=()=>renderPersonRanking(adminRows);
+$('refreshAdminBtn').onclick=loadAdminData;
+
 render();
 </script>
 </body></html>
