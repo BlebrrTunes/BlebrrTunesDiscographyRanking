@@ -24,7 +24,9 @@ h2{margin:0 0 12px;font-size:21px}.muted{color:var(--muted)}label{display:block;
 <div class="panel"><h2>Your top 20</h2><ol id="ranking" class="ranked"></ol><div class="toolbar"><button id="saveBtn">Save ranking</button><button class="secondary" id="clearBtn">Clear ranking</button></div><p id="saveStatus" class="muted small" role="status"></p></div>
 <div class="panel"><h2>Discography</h2><p class="muted small">Choose up to 20 songs. A track can only appear once in your ranking.</p><div id="albums" class="albums"></div></div>
 
-<div class="panel hidden" id="adminPanel"><h2>Admin dashboard</h2><p class="muted">Only the admin account can see this section.</p><div class="toolbar"><button id="refreshAdminBtn" class="secondary">Refresh data</button></div><p id="adminStatus" class="muted small" role="status"></p><h3>Individual rankings</h3><label for="personSelect">Choose a person</label><select id="personSelect" style="width:100%;background:#0f1118;color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px"><option value="">Select a person</option></select><div class="toolbar"><button id="resetPersonBtn" class="secondary">Reset selected person's ranking</button></div><ol id="personRanking" class="ranked"></ol><h3 style="margin-top:24px">Release results</h3><p class="muted small">Enter your release code to make the overall results visible to everyone.</p><label for="releaseCode">Release code</label><input id="releaseCode" type="password" autocomplete="off" placeholder="Enter release code"><div class="toolbar"><button id="releaseBtn">Release results</button></div><p id="releaseStatus" class="muted small" role="status"></p><h3 style="margin-top:24px">Overall song placement</h3><p class="muted small">Songs are ordered by average ranking across submitted participant lists. Admin is excluded.</p><ol id="averages" class="ranked"></ol></div>
+<div class="panel hidden" id="adminPanel"><h2>Admin dashboard</h2><p class="muted">Only the admin account can see this section.</p><div class="toolbar"><button id="refreshAdminBtn" class="secondary">Refresh data</button></div><p id="adminStatus" class="muted small" role="status"></p><h3>Individual rankings</h3><label for="personSelect">Choose a person</label><select id="personSelect" style="width:100%;background:#0f1118;color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px"><option value="">Select a person</option></select><div class="toolbar"><button id="resetPersonBtn" class="secondary">Reset selected person's ranking</button></div>
+<div class="panel" style="margin-top:14px;background:#10121a"><h3>Reset selected person's password</h3><p class="muted small">Choose a person above, then set and confirm a new password. Share it with them privately.</p><label for="newPersonPassword">New password</label><input id="newPersonPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters"><label for="confirmPersonPassword">Confirm new password</label><input id="confirmPersonPassword" type="password" autocomplete="new-password" placeholder="Enter it again"><div class="toolbar"><button id="resetPasswordBtn">Set new password</button></div><p id="passwordResetStatus" class="muted small" role="status"></p></div>
+<ol id="personRanking" class="ranked"></ol><h3 style="margin-top:24px">Release results</h3><p class="muted small">Enter your release code to make the overall results visible to everyone.</p><label for="releaseCode">Release code</label><input id="releaseCode" type="password" autocomplete="off" placeholder="Enter release code"><div class="toolbar"><button id="releaseBtn">Release results</button></div><p id="releaseStatus" class="muted small" role="status"></p><h3 style="margin-top:24px">Overall song placement</h3><p class="muted small">Songs are ordered by average ranking across submitted participant lists. Admin is excluded.</p><ol id="averages" class="ranked"></ol></div>
 <div class="panel"><h2>Overall results</h2><p id="publicResultsStatus" class="muted">Checking whether results have been released...</p><ol id="publicResults" class="ranked"></ol></div>
 </section>
 </main>
@@ -109,6 +111,27 @@ function renderAverages(rows){
  scores.forEach((x,i)=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+(i+1)+'.</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;list.append(li)});
 }
 $('personSelect').onchange=()=>renderPersonRanking(adminRows);
+
+$('resetPasswordBtn').onclick=async()=>{
+ const id=$('personSelect').value;
+ const password=$('newPersonPassword').value;
+ const confirmation=$('confirmPersonPassword').value;
+ const status=$('passwordResetStatus');
+ if(!id){status.textContent='Choose a person first.';return}
+ if(password.length<8){status.textContent='Use a password with at least 8 characters.';return}
+ if(password!==confirmation){status.textContent='The passwords do not match.';return}
+ const person=adminProfiles.find(x=>x.user_id===id);
+ if(!person){status.textContent='Could not find that account.';return}
+ if(!confirm('Set a new password for '+person.username+'?'))return;
+ status.textContent='Updating password...';
+ const {data,error}=await supabase.functions.invoke('admin-reset-password',{body:{user_id:id,new_password:password}});
+ if(error){status.textContent='Password reset failed: '+error.message;return}
+ if(data?.error){status.textContent='Password reset failed: '+data.error;return}
+ $('newPersonPassword').value='';
+ $('confirmPersonPassword').value='';
+ status.textContent=person.username+' password was updated successfully. Share the new password privately.';
+};
+
 $('resetPersonBtn').onclick=async()=>{const id=$('personSelect').value;if(!id){$('adminStatus').textContent='Choose a person first.';return}const person=adminProfiles.find(x=>x.user_id===id);if(!person)return;if(!confirm('Permanently delete '+person.username+'\'s saved ranking? This cannot be undone.'))return;$('adminStatus').textContent='Resetting '+person.username+'...';const {error}=await supabase.from('rankings').delete().eq('user_id',id);if(error){$('adminStatus').textContent='Reset failed: '+error.message;return}adminRows=adminRows.filter(x=>x.user_id!==id);renderPersonRanking(adminRows);renderAverages(adminRows);$('adminStatus').textContent=person.username+'\'s ranking has been reset.'};
 
 async function loadPublicResults(){
