@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlebrrTunes - Discography Ranking</title>
+<style>
+:root{color-scheme:dark;--bg:#0c0d12;--panel:#171922;--panel2:#202330;--text:#f4f4f7;--muted:#a6a9b8;--accent:#a78bfa;--line:#303342}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#22203b 0,#0c0d12 48%);color:var(--text);font:15px/1.5 system-ui,sans-serif;min-height:100vh}
+header{padding:26px 20px 18px;text-align:center;border-bottom:1px solid var(--line)}h1{margin:0;font-size:clamp(24px,5vw,38px);letter-spacing:-1.2px}header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:980px;margin:28px auto;padding:0 16px 60px}.panel{background:#171922eF;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px;box-shadow:0 16px 50px #0003}
+h2{margin:0 0 12px;font-size:21px}.muted{color:var(--muted)}label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}input,button{font:inherit;border-radius:10px;padding:11px 13px}input{width:100%;background:#0f1118;border:1px solid var(--line);color:var(--text)}button{border:0;background:var(--accent);color:#171323;font-weight:700;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.45;cursor:not-allowed}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row input{flex:1;min-width:180px}.hidden{display:none!important}
+#status{margin-top:10px;color:#fbbf24;min-height:22px}.albums{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.album{background:#10121a;border:1px solid var(--line);border-radius:13px;padding:13px}.album h3{font-size:15px;margin:0 0 8px}.song{display:flex;gap:9px;align-items:center;padding:7px 0;border-top:1px solid #ffffff0d}.song span{flex:1}.song button{padding:4px 9px}.ranked{list-style:none;padding:0;margin:0}.ranked li{display:flex;gap:9px;align-items:center;padding:10px;background:#10121a;border:1px solid var(--line);border-radius:10px;margin:7px 0}.ranked .num{color:var(--accent);font-weight:800;width:25px}.ranked .name{flex:1}.ranked button{padding:5px 9px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.small{font-size:12px}.pill{border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>BlebrrTunes - Discography Ranking</h1><p>Rank your top 20 tracks. Save your list and come back to edit it.</p></header>
+<main>
+<section class="panel" id="loginPanel"><h2>Sign in</h2><p class="muted">Use the username and password given to you by the site admin.</p>
+<label for="username">Username</label><input id="username" autocomplete="username" placeholder="Your username">
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password">
+<div class="toolbar"><button id="loginBtn">Sign in</button></div><div id="status" role="status"></div></section>
+<section id="appPanel" class="hidden">
+<div class="panel"><div class="row"><div style="flex:1"><h2 id="welcome">Your ranking</h2><p class="muted">Add songs from the discography, then arrange your top 20 from favorite to least favorite.</p></div><span class="pill" id="count">0 / 20</span><button class="secondary" id="logoutBtn">Sign out</button></div></div>
+<div class="panel"><h2>Your top 20</h2><ol id="ranking" class="ranked"></ol><div class="toolbar"><button id="saveBtn">Save ranking</button><button class="secondary" id="clearBtn">Clear ranking</button></div><p id="saveStatus" class="muted small" role="status"></p></div>
+<div class="panel"><h2>Discography</h2><p class="muted small">Choose up to 20 songs. A track can only appear once in your ranking.</p><div id="albums" class="albums"></div></div>
+<div class="panel"><h2>Results</h2><p class="muted">Overall results will appear here after the admin releases them. The release-code check will be connected to the secure backend during setup.</p><p class="small muted">Results are not exposed by this starter version.</p></div>
+</section>
+</main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SUPABASE_URL = 'PASTE_SUPABASE_PROJECT_URL_HERE';
+const SUPABASE_ANON_KEY = 'PASTE_SUPABASE_ANON_KEY_HERE';
+const configured = !SUPABASE_URL.startsWith('PASTE_') && !SUPABASE_ANON_KEY.startsWith('PASTE_');
+const supabase = configured ? createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
+const albums = [
+['Freaky Instances',['His Mom','Changes','Timeout','Anime','Dylan the Villain','My Hoe','Pablebos - Interlude','Golden Corral','Gang Bang','Road Head','My Love']],
+['List of Birds with Common Game',['Bigfoot','Golden Corral 2','Rematch','Liars Bar (Skit)','Sons of the Forest','Phasmophobia','Siege','Peak','Bloons','Brawl Stars','Bubble Butt']],
+['The Memorandom',['How to Fuh','The Net','Snippidy Snip','The Toy','Twin','Twerk It','One Night','Cracked / The Big N','The Latina','Anime 2','Gay Thoughts','Gruzz']],
+['Calamity Manatee',['647 (Intro)','Escape Room','Insane','Tung','Addiction (Interlude)','Blizzard','Enlargement','My Throne','Bet on Black','Thunderclap','Dinner']],
+['The Rejection Collection',['Max Goonery','neo','Ninjago','Two Birds One Goon','Polygon','Come Up','The Very Horny Caterpillar','Christmas Eve','ABGs','SillyDilly']]
+];
+const allSongs=albums.flatMap(a=>a[1]); let ranking=[]; let user=null;
+const $=id=>document.getElementById(id);
+function message(t){$('status').textContent=t}
+function render(){
+ $('count').textContent=ranking.length+' / 20'; $('ranking').innerHTML='';
+ ranking.forEach((song,i)=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+(i+1)+'</span><span class="name"></span>';li.querySelector('.name').textContent=song;
+ const up=document.createElement('button');up.className='secondary';up.textContent='↑';up.disabled=i===0;up.onclick=()=>move(i,-1);
+ const down=document.createElement('button');down.className='secondary';down.textContent='↓';down.disabled=i===ranking.length-1;down.onclick=()=>move(i,1);
+ const remove=document.createElement('button');remove.className='secondary';remove.textContent='×';remove.setAttribute('aria-label','Remove '+song);remove.onclick=()=>{ranking.splice(i,1);render()};
+ li.append(up,down,remove);$('ranking').append(li)});
+ $('albums').innerHTML='';
+ albums.forEach(([album,songs])=>{const box=document.createElement('div');box.className='album';const h=document.createElement('h3');h.textContent=album;box.append(h);
+ songs.forEach(song=>{const line=document.createElement('div');line.className='song';const name=document.createElement('span');name.textContent=song;const b=document.createElement('button');b.textContent=ranking.includes(song)?'Added':'+ Add';b.className=ranking.includes(song)?'secondary':'';b.disabled=ranking.includes(song)||ranking.length>=20;b.onclick=()=>{ranking.push(song);render()};line.append(name,b);box.append(line)});$('albums').append(box)});
+}
+function move(i,d){[ranking[i],ranking[i+d]]=[ranking[i+d],ranking[i]];render()}
+async function loadRanking(){const {data,error}=await supabase.from('rankings').select('song_title,rank').eq('user_id',user.id).order('rank');if(error){$('saveStatus').textContent='Could not load your saved ranking: '+error.message;return}ranking=(data||[]).map(x=>x.song_title);render()}
+$('loginBtn').onclick=async()=>{if(!configured){message('Setup needed: add your Supabase project URL and anon key. Follow README.md in the GitHub repository.');return}
+ const username=$('username').value.trim().toLowerCase(),password=$('password').value;
+ if(!username||!password){message('Enter your username and password.');return}
+ const {data,error}=await supabase.auth.signInWithPassword({email:username+'@blebrrtunes.invalid',password});
+ if(error){message('Sign-in failed. Check your details or ask the admin.');return}
+ user=data.user;$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('welcome').textContent='Your ranking';await loadRanking();
+};
+$('saveBtn').onclick=async()=>{if(!user)return;const {error:delError}=await supabase.from('rankings').delete().eq('user_id',user.id);if(delError){$('saveStatus').textContent='Save failed: '+delError.message;return}
+ const rows=ranking.map((song,i)=>({user_id:user.id,song_title:song,rank:i+1}));
+ const {error}=await supabase.from('rankings').insert(rows);$('saveStatus').textContent=error?'Save failed: '+error.message:'Saved successfully.'};
+$('clearBtn').onclick=()=>{ranking=[];render();$('saveStatus').textContent='Cleared locally. Save to update your account.'};
+$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();user=null;ranking=[];$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');render()};
+render();
+</script>
+</body></html>
