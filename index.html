@@ -74,7 +74,7 @@ let adminProfiles=[];
 async function loadAdminData(){
  $('adminStatus').textContent='Loading admin data...';
  const [p,r]=await Promise.all([
-  supabase.from('profiles').select('user_id,username').order('username'),
+  supabase.from('profiles').select('user_id,username,is_admin').order('username'),
   supabase.from('rankings').select('user_id,song_title,rank')
  ]);
  if(p.error||r.error){$('adminStatus').textContent='Could not load admin data: '+(p.error?.message||r.error?.message);return}
@@ -100,8 +100,11 @@ function renderPersonRanking(rows){
 function renderAverages(rows){
  const list=$('averages');list.innerHTML='';
  if(!rows.length){list.innerHTML='<li>No submissions yet.</li>';return}
- const submitted=[...new Set(rows.map(x=>x.user_id))];
- const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=rows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
+ const participantIds=new Set(adminProfiles.filter(x=>!x.is_admin).map(x=>x.user_id));
+ const participantRows=rows.filter(x=>participantIds.has(x.user_id));
+ const submitted=[...new Set(participantRows.map(x=>x.user_id))];
+ if(!submitted.length){list.innerHTML='<li>No participant submissions yet.</li>';return}
+ const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=participantRows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
  scores.sort((a,b)=>a.avg-b.avg||a.song.localeCompare(b.song));
  scores.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+x.avg.toFixed(2)+'</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;list.append(li)});
 }
@@ -115,8 +118,12 @@ async function loadPublicResults(){
  if(!released){$('publicResultsStatus').textContent='Results have not been released yet.';return}
  const {data,error}=await supabase.from('rankings').select('user_id,song_title,rank');
  if(error){$('publicResultsStatus').textContent='Could not load results: '+error.message;return}
- const rows=data||[], submitted=[...new Set(rows.map(x=>x.user_id))];
- if(!submitted.length){$('publicResultsStatus').textContent='Results have been released, but nobody has submitted a ranking yet.';return}
+ const {data:profiles,error:profileError}=await supabase.from('profiles').select('user_id,is_admin');
+ if(profileError){$('publicResultsStatus').textContent='Could not load participant profiles: '+profileError.message;return}
+ const participantIds=new Set((profiles||[]).filter(x=>!x.is_admin).map(x=>x.user_id));
+ const rows=(data||[]).filter(x=>participantIds.has(x.user_id));
+ const submitted=[...new Set(rows.map(x=>x.user_id))];
+ if(!submitted.length){$('publicResultsStatus').textContent='Results have been released, but no participants have submitted a ranking yet.';return}
  const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=rows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
  scores.sort((a,b)=>a.avg-b.avg||a.song.localeCompare(b.song));
  scores.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+x.avg.toFixed(2)+'</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;$('publicResults').append(li)});
