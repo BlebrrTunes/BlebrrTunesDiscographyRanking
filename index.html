@@ -28,8 +28,8 @@ h2{margin:0 0 12px;font-size:21px}.muted{color:var(--muted)}label{display:block;
 </main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-const SUPABASE_URL = 'PASTE_SUPABASE_PROJECT_URL_HERE';
-const SUPABASE_ANON_KEY = 'PASTE_SUPABASE_ANON_KEY_HERE';
+const SUPABASE_URL = 'https://pbpskzpsrmsalouwzeqk.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_6bK8KEa4qZQkptUkO_yWwQ_ObQFf7SD';
 const configured = !SUPABASE_URL.startsWith('PASTE_') && !SUPABASE_ANON_KEY.startsWith('PASTE_');
 const supabase = configured ? createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
 const albums = [
