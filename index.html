@@ -26,7 +26,7 @@ h2{margin:0 0 12px;font-size:21px}.muted{color:var(--muted)}label{display:block;
 
 <div class="panel hidden" id="adminPanel"><h2>Admin dashboard</h2><p class="muted">Only the admin account can see this section.</p><div class="toolbar"><button id="refreshAdminBtn" class="secondary">Refresh data</button></div><p id="adminStatus" class="muted small" role="status"></p><h3>Individual rankings</h3><label for="personSelect">Choose a person</label><select id="personSelect" style="width:100%;background:#0f1118;color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px"><option value="">Select a person</option></select><div class="toolbar"><button id="resetPersonBtn" class="secondary">Reset selected person's ranking</button></div>
 <div class="panel" style="margin-top:14px;background:#10121a"><h3>Reset selected person's password</h3><p class="muted small">Choose a person above, then set and confirm a new password. Share it with them privately.</p><label for="newPersonPassword">New password</label><input id="newPersonPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters"><label for="confirmPersonPassword">Confirm new password</label><input id="confirmPersonPassword" type="password" autocomplete="new-password" placeholder="Enter it again"><div class="toolbar"><button id="resetPasswordBtn">Set new password</button></div><p id="passwordResetStatus" class="muted small" role="status"></p></div>
-<ol id="personRanking" class="ranked"></ol><h3 style="margin-top:24px">Release results</h3><p class="muted small">Enter your release code to make the overall results visible to everyone.</p><label for="releaseCode">Release code</label><input id="releaseCode" type="password" autocomplete="off" placeholder="Enter release code"><div class="toolbar"><button id="releaseBtn">Release results</button></div><p id="releaseStatus" class="muted small" role="status"></p><h3 style="margin-top:24px">Overall song placement</h3><p class="muted small">Songs are ordered by average ranking across submitted participant lists. Admin is excluded.</p><ol id="averages" class="ranked"></ol></div>
+<ol id="personRanking" class="ranked"></ol><h3 style="margin-top:24px">Release results</h3><p class="muted small">Enter your release code to make the overall results visible to everyone.</p><label for="releaseCode">Release code</label><input id="releaseCode" type="password" autocomplete="off" placeholder="Enter release code"><div class="toolbar"><button id="releaseBtn">Release results</button></div><p id="releaseStatus" class="muted small" role="status"></p><h3 style="margin-top:24px">Overall song placement</h3><p class="muted small">Most top-20 appearances wins. Ties are broken by best average placement, then total placement points. All accounts count, including admin.</p><ol id="averages" class="ranked"></ol></div>
 <div class="panel"><h2>Overall results</h2><p id="publicResultsStatus" class="muted">Checking whether results have been released...</p><ol id="publicResults" class="ranked"></ol></div>
 </section>
 </main>
@@ -99,15 +99,24 @@ function renderPersonRanking(rows){
  if(!mine.length){list.innerHTML='<li>No saved ranking yet.</li>';return}
  mine.forEach(x=>{const li=document.createElement('li');li.textContent=x.rank+'. '+x.song_title;list.append(li)});
 }
+function calculateSongScores(rows, submittedIds){
+ const byUserSong=new Map(rows.map(x=>[x.user_id+'|'+x.song_title,x.rank]));
+ const scores=allSongs.map(song=>{
+  const placements=submittedIds.map(id=>byUserSong.get(id+'|'+song)).filter(rank=>rank!==undefined);
+  const total=placements.reduce((sum,rank)=>sum+rank,0);
+  return {song,votes:placements.length,total,avg:placements.length?total/placements.length:Infinity};
+ });
+ scores.sort((a,b)=>b.votes-a.votes||a.avg-b.avg||a.total-b.total||a.song.localeCompare(b.song));
+ return scores;
+}
 function renderAverages(rows){
  const list=$('averages');list.innerHTML='';
  if(!rows.length){list.innerHTML='<li>No submissions yet.</li>';return}
  const participantRows=rows;
  const submitted=[...new Set(participantRows.map(x=>x.user_id))];
  if(!submitted.length){list.innerHTML='<li>No participant submissions yet.</li>';return}
- const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=participantRows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
- scores.sort((a,b)=>a.avg-b.avg||a.song.localeCompare(b.song));
- scores.forEach((x,i)=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+(i+1)+'.</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;list.append(li)});
+ const scores=calculateSongScores(participantRows,submitted);
+ scores.forEach((x,i)=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+(i+1)+'.</span><span class="name"></span>';li.querySelector('.name').textContent=x.song+' — '+x.votes+'/'+submitted.length+' votes'+(x.votes?' · avg #'+x.avg.toFixed(2):'');list.append(li)});
 }
 $('personSelect').onchange=()=>renderPersonRanking(adminRows);
 
@@ -143,10 +152,9 @@ async function loadPublicResults(){
  const rows=data||[];
  const submitted=[...new Set(rows.map(x=>x.user_id))];
  if(!submitted.length){$('publicResultsStatus').textContent='Results have been released, but no participants have submitted a ranking yet.';return}
- const scores=allSongs.map(song=>{let total=0;submitted.forEach(id=>{const found=rows.find(x=>x.user_id===id&&x.song_title===song);total+=found?found.rank:21});return {song,avg:total/submitted.length}});
- scores.sort((a,b)=>a.avg-b.avg||a.song.localeCompare(b.song));
- scores.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+x.avg.toFixed(2)+'</span><span class="name"></span>';li.querySelector('.name').textContent=x.song;$('publicResults').append(li)});
- $('publicResultsStatus').textContent='Results are live! Based on '+submitted.length+' submitted ranking(s). Lower average is better.';
+ const scores=calculateSongScores(rows,submitted);
+ scores.forEach((x,i)=>{const li=document.createElement('li');li.innerHTML='<span class="num">'+(i+1)+'.</span><span class="name"></span>';li.querySelector('.name').textContent=x.song+' — '+x.votes+'/'+submitted.length+' votes'+(x.votes?' · avg #'+x.avg.toFixed(2):'');$('publicResults').append(li)});
+ $('publicResultsStatus').textContent='Results are live! Ordered by top-20 votes, then average placement, then total placement points. Based on '+submitted.length+' submitted ranking(s).';
 }
 $('releaseBtn').onclick=async()=>{
  const code=$('releaseCode').value;
